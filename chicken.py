@@ -25,6 +25,8 @@ PINK = (255, 192, 203)
 PURPLE = (138, 43, 226)
 CYAN = (0, 255, 255)
 SKY_BLUE = (135, 206, 235)
+DARK_RED = (139, 0, 0)
+LIGHT_RED = (255, 200, 200)
 
 screen = pygame.display.set_mode((WIDTH, HEIGHT))
 pygame.display.set_caption("Crossy Chicken")
@@ -445,11 +447,91 @@ def draw_hearts(x, y, lives, max_lives):
                 if heart_pixels[row][col]:
                     pygame.draw.rect(screen, color, (heart_x + col * pixel_size, y + row * pixel_size, pixel_size, pixel_size))
 
+def show_popup(message, message_type="warning"):
+    """Pop-up uyarı penceresi gösterir"""
+    overlay = pygame.Surface((WIDTH, HEIGHT))
+    overlay.set_alpha(180)
+    overlay.fill((0, 0, 0))
+    screen.blit(overlay, (0, 0))
+    
+    popup_width, popup_height = 500, 280
+    popup_rect = pygame.Rect((WIDTH - popup_width) // 2, (HEIGHT - popup_height) // 2, popup_width, popup_height)
+    
+    # Pop-up arka planı
+    pygame.draw.rect(screen, (50, 50, 80), popup_rect)
+    pygame.draw.rect(screen, CYAN, popup_rect, 5)
+    pygame.draw.rect(screen, BLACK, popup_rect.inflate(10, 10), 3)
+    
+    # Başlık
+    title_text = "UYARI" if message_type == "warning" else "BİLGİ"
+    title_color = YELLOW if message_type == "warning" else CYAN
+    title = font_large.render(title_text, True, title_color)
+    screen.blit(title, (WIDTH // 2 - title.get_width() // 2, popup_rect.y + 30))
+    
+    # Mesaj
+    message_lines = []
+    words = message.split()
+    current_line = ""
+    for word in words:
+        test_line = f"{current_line} {word}".strip()
+        if small_font.size(test_line)[0] < popup_width - 40:
+            current_line = test_line
+        else:
+            message_lines.append(current_line)
+            current_line = word
+    if current_line:
+        message_lines.append(current_line)
+    
+    for i, line in enumerate(message_lines):
+        line_surface = font.render(line, True, WHITE)
+        screen.blit(line_surface, (WIDTH // 2 - line_surface.get_width() // 2, 
+                                   popup_rect.y + 100 + i * 40))
+    
+    # Buton
+    button_width, button_height = 200, 50
+    button_rect = pygame.Rect(WIDTH // 2 - button_width // 2, popup_rect.y + 180, button_width, button_height)
+    
+    button_color = RED if message_type == "warning" else GREEN
+    hover_color = (255, 100, 100) if message_type == "warning" else (100, 255, 100)
+    
+    mouse_pos = pygame.mouse.get_pos()
+    is_hovered = button_rect.collidepoint(mouse_pos)
+    current_color = hover_color if is_hovered else button_color
+    
+    pygame.draw.rect(screen, BLACK, button_rect.inflate(6, 6))
+    pygame.draw.rect(screen, current_color, button_rect)
+    if is_hovered:
+        pygame.draw.rect(screen, WHITE, button_rect, 3)
+    else:
+        pygame.draw.rect(screen, BLACK, button_rect, 3)
+    
+    button_text = "TAMAM" if message_type == "warning" else "DEVAM"
+    button_text_surface = font.render(button_text, True, BLACK)
+    screen.blit(button_text_surface, (button_rect.centerx - button_text_surface.get_width() // 2, 
+                                     button_rect.centery - button_text_surface.get_height() // 2))
+    
+    pygame.display.flip()
+    
+    # Butona tıklanana veya ESC tuşuna basılana kadar bekle
+    waiting = True
+    while waiting:
+        for event in pygame.event.get():
+            if event.type == pygame.QUIT:
+                pygame.quit()
+                sys.exit()
+            if event.type == pygame.MOUSEBUTTONDOWN:
+                if button_rect.collidepoint(event.pos):
+                    waiting = False
+            if event.type == pygame.KEYDOWN:
+                if event.key == pygame.K_RETURN or event.key == pygame.K_ESCAPE or event.key == pygame.K_SPACE:
+                    waiting = False
+
 def main_menu(user_data):
     current_username = ""
     input_active = False
     selected_character = "Tavuk"
     selected_difficulty = "Normal"
+    show_error_popup = False
     error_message = ""
     
     clouds = [Cloud() for _ in range(5)]
@@ -510,9 +592,9 @@ def main_menu(user_data):
         text_surface = font.render(current_username, True, WHITE)
         screen.blit(text_surface, (input_box.x + 10, input_box.y + 8))
         
-        if error_message:
-            error_surf = small_font.render(error_message, True, RED)
-            screen.blit(error_surf, (WIDTH // 2 - error_surf.get_width() // 2, 160))
+        if not current_username:
+            placeholder_text = small_font.render("En az 1 karakter girin...", True, (100, 100, 100))
+            screen.blit(placeholder_text, (input_box.x + 10, input_box.y + 8))
         
         char_label = font.render("KARAKTER SEC:", True, BLACK)
         screen.blit(char_label, (40, 190))
@@ -568,7 +650,6 @@ def main_menu(user_data):
             if event.type == pygame.MOUSEBUTTONDOWN:
                 if input_box.collidepoint(event.pos):
                     input_active = True
-                    error_message = ""
                 else:
                     input_active = False
                 
@@ -583,6 +664,7 @@ def main_menu(user_data):
             if start_button.handle_event(event):
                 username = current_username.strip()
                 if not username:
+                    show_error_popup = True
                     error_message = "Lutfen kullanici adi girin!"
                 else:
                     return username, selected_character, selected_difficulty
@@ -593,16 +675,20 @@ def main_menu(user_data):
             if event.type == pygame.KEYDOWN and input_active:
                 if event.key == pygame.K_BACKSPACE:
                     current_username = current_username[:-1]
-                    error_message = ""
                 elif event.key == pygame.K_RETURN:
                     username = current_username.strip()
                     if not username:
+                        show_error_popup = True
                         error_message = "Lutfen kullanici adi girin!"
                     else:
                         return username, selected_character, selected_difficulty
                 elif len(current_username) < 15 and event.unicode.isprintable():
                     current_username += event.unicode
-                    error_message = ""
+        
+        # Eğer hata pop-up'ı gösterilecekse
+        if show_error_popup:
+            show_popup(error_message, "warning")
+            show_error_popup = False
         
         pygame.display.flip()
         clock.tick(FPS)
@@ -620,14 +706,22 @@ def game_loop(username, character_name, difficulty, user_data):
     camera_y = 0
     start_y = player.y
     
-    for i in range(3):
-        y_position = start_y + i * CELL_SIZE
-        lanes.append(Lane(y_position, 'grass', difficulty, 1.0))
+    # Şeritleri oluşturma fonksiyonu
+    def create_lanes(start_position):
+        new_lanes = []
+        # Başlangıçta 3 çim şerit
+        for i in range(3):
+            y_position = start_position + i * CELL_SIZE
+            new_lanes.append(Lane(y_position, 'grass', difficulty, 1.0))
+        
+        # Yukarıya doğru 25 şerit
+        for i in range(25):
+            y_position = start_position - (i + 1) * CELL_SIZE
+            lane_type = random.choices(['grass', 'road', 'water'], weights=[2, 3, 3])[0]
+            new_lanes.append(Lane(y_position, lane_type, difficulty, 1.0))
+        return new_lanes
     
-    for i in range(25):
-        y_position = start_y - (i + 1) * CELL_SIZE
-        lane_type = random.choices(['grass', 'road', 'water'], weights=[2, 3, 3])[0]
-        lanes.append(Lane(y_position, lane_type, difficulty, 1.0))
+    lanes = create_lanes(start_y)
     
     paused = False
     game_over = False
@@ -738,8 +832,22 @@ def game_loop(username, character_name, difficulty, user_data):
                     if hit:
                         player.lives -= 1
                         if player.lives > 0:
+                            # Oyuncuyu sıfırla
                             player.reset_position()
+                            
+                            # Şeritleri yeniden oluştur (oyuncunun yeni pozisyonuna göre)
+                            lanes = create_lanes(player.y)
+                            
+                            # Hız çarpanını sıfırla
+                            speed_multiplier = 1.0
+                            
+                            # Kamera pozisyonunu sıfırla
                             camera_y = player.y - HEIGHT // 2
+                            
+                            # Bulut, kelebek ve arıları da yeniden oluştur (opsiyonel)
+                            clouds = [Cloud() for _ in range(5)]
+                            butterflies = [Butterfly() for _ in range(3)]
+                            bees = [Bee() for _ in range(4)]
                         else:
                             game_over = True
                             if username not in user_data:
